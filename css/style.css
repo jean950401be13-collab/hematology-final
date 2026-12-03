@@ -81,3 +81,8 @@
   .function-page .feature-card{min-height:88px;padding-top:8px;padding-bottom:8px}
   .function-page .feature-top{top:9px}
 }
+
+.auth-panel { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem .8rem; margin:1rem 0; padding:.65rem .8rem; border:1px solid #e5ded9; border-radius:12px; font-size:.85rem; }
+.auth-actions { display:flex; flex-wrap:wrap; gap:.4rem; }
+.auth-panel .secondary { padding:.35rem .65rem; font-size:.8rem; }
+.auth-panel p { flex-basis:100%; margin:0; }
