@@ -1,0 +1,9 @@
+content/demo/
+screenshots/
+_archive/
+node_modules/
+*.log
+.env*
+*.secret*
+client_secret*.json
+token*.json
