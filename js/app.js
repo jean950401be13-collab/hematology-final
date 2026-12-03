@@ -5,10 +5,12 @@ import { route, startRouter } from './router.js';
 import { renderQuiz, renderWrongBook } from './quiz.js';
 import { renderCards } from './cards.js';
 import { renderAudio } from './audio.js';
+import { uploadAudioFiles } from './audio-upload.js';
+import { ALLOWED_EMAIL } from './google-config.js';
 const app = document.querySelector('#app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const features = { quiz: {name:'測驗', en:'PRACTICE', icon:'✎', desc:'練習題目，掌握學習進度', color:'rose'}, audio: {name:'語音', en:'LISTEN', icon:'♫', desc:'利用零碎時間，隨時複習', color:'blue'}, cards: {name:'學習卡摘要', en:'REVIEW', icon:'▤', desc:'整理重點，反覆加深印象', color:'gold'}, handout: {name:'講義', en:'NOTES', icon:'▧', desc:'自學版、考前重點', color:'sage'} };
-let manifest, sequence = 0;
+let manifest, sequence = 0, uploadItems = [], uploading = false;
 async function load(path, json = true) { const response = await fetch(path); if (!response.ok) throw new Error(`無法載入 ${path}`); return json ? cleanData(await response.json()) : cleanLatex(await response.text()); }
 function crumb(items) { return `<nav class="breadcrumbs" aria-label="目前位置"><a href="#/">首頁</a>${items.map(x => `<span>/</span>${x.href ? `<a href="${x.href}">${esc(x.label)}</a>` : `<strong>${esc(x.label)}</strong>`}`).join('')}</nav>`; }
 function updateChrome(hematology) {
@@ -31,9 +33,21 @@ function chaptersPage(type) { const f = features[type]; app.innerHTML = `${crumb
 function authPanel() {
  const state = getState(); const signedIn = state.status === 'signed-in';
  const panel = document.createElement('section'); panel.className = 'auth-panel'; panel.setAttribute('aria-label', 'Google 登入');
- panel.innerHTML = `<span>${signedIn ? `已登入：${esc(state.email)}` : state.status === 'signing-in' ? '正在登入 Google…' : '登入 Google 後才能讀取私人題庫'}</span><div class="auth-actions">${signedIn ? '<button class="secondary" data-auth="picker">選擇「測驗與語音」資料夾</button><button class="secondary" data-auth="out">登出</button>' : `<button class="secondary" data-auth="in" ${state.status === 'signing-in' ? 'disabled' : ''}>使用 Google 登入</button>`}</div>${state.message ? `<p role="status">${esc(state.message)}</p>` : ''}`;
+ panel.innerHTML = `<span>${signedIn ? `已登入：${esc(state.email)}` : state.status === 'signing-in' ? '正在登入 Google…' : '登入 Google 後才能讀取私人題庫'}</span><div class="auth-actions">${signedIn ? '<button class="secondary" data-auth="picker">選擇「測驗與語音」資料夾</button><button class="secondary" data-auth="out">登出</button>' : `<button class="secondary" data-auth="in" ${state.status === 'signing-in' ? 'disabled' : ''}>使用 Google 登入</button>`}</div>${state.message ? `<p role="status">${esc(state.message)}</p>` : ''}${audioUploadHtml(state)}`;
  panel.querySelector('[data-auth=in]')?.addEventListener('click', signIn); panel.querySelector('[data-auth=out]')?.addEventListener('click', signOut); panel.querySelector('[data-auth=picker]')?.addEventListener('click', openPicker);
+ panel.querySelector('#audio-upload-input')?.addEventListener('change', handleAudioUpload);
  const homeGrid = app.querySelector('.feature-grid'); if (homeGrid) homeGrid.after(panel); else { const breadcrumbs = app.querySelector('.breadcrumbs'); if (breadcrumbs) breadcrumbs.after(panel); else app.prepend(panel); }
+}
+function audioUploadHtml(state) {
+ if (route()[0] !== 'audio' || route()[1] || state.status !== 'signed-in' || String(state.email).trim().toLowerCase() !== ALLOWED_EMAIL) return '';
+ const ready = state.folderGranted && !uploading;
+ return `<div class="audio-upload"><label for="audio-upload-input">放入語音</label> <input id="audio-upload-input" type="file" accept="audio/mpeg,.mp3" multiple ${ready ? '' : 'disabled'}><p>${state.folderGranted ? '請選擇 L10_語音.mp3 至 L14_語音.mp3（檔名需完全相同）。' : '請先按上方「選擇「測驗與語音」資料夾」，才能放入語音。'}</p>${uploadItems.length ? `<ul role="status">${uploadItems.map(item => `<li>${esc(item.name)}：${esc(item.message)}</li>`).join('')}</ul>` : ''}</div>`;
+}
+async function handleAudioUpload(event) {
+ const input = event.target, files = Array.from(input.files || []); input.value = '';
+ if (!files.length || uploading) return;
+ uploading = true; uploadItems = []; render();
+ try { await uploadAudioFiles(files, items => { uploadItems = items; render(); }); } finally { uploading = false; render(); }
 }
 async function renderRoute() { const token = ++sequence, parts = route(), [type,id,mode] = parts; if (!manifest) return; updateChrome(type === 'hematology' || !!features[type]); if (!type) { subjectCover(); return; } if (type === 'hematology' && !id) { home(); return; } if (!features[type]) { app.innerHTML = `${crumb([])}<div class="empty">找不到這個頁面。<br><a href="#/">回首頁</a></div>`; return; } if (type === 'handout') { handoutPage(); return; } if (!id) { chaptersPage(type); return; } if (type === 'quiz' && id === 'wrong') { app.innerHTML = `${crumb([{label:'測驗',href:'#/quiz'},{label:'錯題本'}])}<div id="content"></div>`; renderWrongBook(app.querySelector('#content'), manifest.chapters); return; } const chapter = manifest.chapters.find(c => c.id === id); if (!chapter || !getChapterContent(id)[type]) { app.innerHTML = `${crumb([{label:features[type].name,href:`#/${type}`},{label:'尚未開放'}])}<div class="empty">${(chapter?.selfStudyUrl || chapter?.pdfUrl) ? '講義已有，題庫準備中' : '尚未開放'}</div>`; return; }
  const title = id === 'demo' ? chapter.title : `堂次 ${id} ${chapter.title || ''}`; app.innerHTML = `${chapter.status === 'demo' ? '<div class="demo-banner">✳ &nbsp; 示例畫面，不是考試內容</div>' : ''}${crumb([{label:features[type].name,href:`#/${type}`},{label:title}])}<div class="detail-title"><span class="eyebrow">${id === 'demo' ? 'DEMO CHAPTER' : `CHAPTER ${esc(id)}`}</span><h1>${esc(title)}</h1></div><div id="content"><p class="loading">正在載入內容…</p></div>`;

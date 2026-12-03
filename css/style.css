@@ -86,3 +86,6 @@
 .auth-actions { display:flex; flex-wrap:wrap; gap:.4rem; }
 .auth-panel .secondary { padding:.35rem .65rem; font-size:.8rem; }
 .auth-panel p { flex-basis:100%; margin:0; }
+.audio-upload { flex-basis:100%; display:flex; flex-wrap:wrap; align-items:center; gap:.4rem .6rem; }
+.audio-upload label { font-weight:600; }
+.audio-upload ul { flex-basis:100%; margin:0; padding-left:1.2rem; }
