@@ -1,10 +1,9 @@
-import { CLIENT_ID, PICKER_API_KEY, APP_ID, SCOPES, ALLOWED_EMAIL, ROOT_FOLDER_ID, CHAPTER_FOLDERS } from './google-config.js';
+import { CLIENT_ID, PICKER_API_KEY, APP_ID, SCOPES, ALLOWED_EMAIL, ROOT_FOLDER_ID } from './google-config.js';
 import { clearDriveContent, loadDriveContent } from './drive-content.js';
 
 let token = null, expiresAt = 0, expiryTimer, client, scripts, requested = false, generation = 0;
 let state = { status: 'signed-out', email: '', folderGranted: false, message: '' };
 const listeners = new Set();
-const allowed = new Set([ROOT_FOLDER_ID, ...Object.values(CHAPTER_FOLDERS)]);
 let selected = new Set();
 function update(patch) { state = { ...state, ...patch }; listeners.forEach(fn => fn({ ...state })); }
 export function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
@@ -51,11 +50,11 @@ export function openPicker() {
  if (state.status !== 'signed-in' || !token || Date.now() >= expiresAt) { if (token && Date.now() >= expiresAt) signOut(); return; }
  const current = generation;
  const view = new google.picker.DocsView(google.picker.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes('application/vnd.google-apps.folder').setParent(ROOT_FOLDER_ID);
- new google.picker.PickerBuilder().addView(view).setOAuthToken(token).setDeveloperKey(PICKER_API_KEY).setAppId(APP_ID).enableFeature(google.picker.Feature.MULTISELECT_ENABLED).setOrigin(window.location.protocol + '//' + window.location.host).setTitle('請選 1221_期末考 資料夾（可一起選 L10–L15）').setCallback(async data => {
+ new google.picker.PickerBuilder().addView(view).setOAuthToken(token).setDeveloperKey(PICKER_API_KEY).setAppId(APP_ID).setOrigin(window.location.protocol + '//' + window.location.host).setTitle('選擇「測驗與語音」資料夾').setCallback(async data => {
   if (current !== generation || state.status !== 'signed-in' || Date.now() >= expiresAt) return;
   if (data.action !== google.picker.Action.PICKED) return;
   const ids = (data.docs || []).map(doc => doc.id);
-  if (!ids.length || ids.some(id => !allowed.has(id))) { selected.clear(); clearDriveContent(); update({ folderGranted:false, message:'只能選擇 刷題網／血液學／1221_期末考 或其中的 L10–L15 資料夾。' }); return; }
+  if (!ids.length || ids.some(id => id !== ROOT_FOLDER_ID)) { selected.clear(); clearDriveContent(); update({ folderGranted:false, message:'只能選擇「測驗與語音」資料夾。' }); return; }
   selected = new Set(ids); clearDriveContent(); update({ folderGranted:true, message:'正在讀取 Drive 內容…' });
   const result = await loadDriveContent(); if (current !== generation || !getDriveAccess()) return;
   update({ message:result ? '' : 'Drive 資料夾目前沒有內容，或尚未授權讀取。' });

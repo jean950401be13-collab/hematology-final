@@ -31,7 +31,7 @@ function chaptersPage(type) { const f = features[type]; app.innerHTML = `${crumb
 function authPanel() {
  const state = getState(); const signedIn = state.status === 'signed-in';
  const panel = document.createElement('section'); panel.className = 'auth-panel'; panel.setAttribute('aria-label', 'Google 登入');
- panel.innerHTML = `<span>${signedIn ? `已登入：${esc(state.email)}` : state.status === 'signing-in' ? '正在登入 Google…' : '登入 Google 後才能讀取私人題庫'}</span><div class="auth-actions">${signedIn ? '<button class="secondary" data-auth="picker">選擇 1221_期末考 資料夾</button><button class="secondary" data-auth="out">登出</button>' : `<button class="secondary" data-auth="in" ${state.status === 'signing-in' ? 'disabled' : ''}>使用 Google 登入</button>`}</div>${state.message ? `<p role="status">${esc(state.message)}</p>` : ''}`;
+ panel.innerHTML = `<span>${signedIn ? `已登入：${esc(state.email)}` : state.status === 'signing-in' ? '正在登入 Google…' : '登入 Google 後才能讀取私人題庫'}</span><div class="auth-actions">${signedIn ? '<button class="secondary" data-auth="picker">選擇「測驗與語音」資料夾</button><button class="secondary" data-auth="out">登出</button>' : `<button class="secondary" data-auth="in" ${state.status === 'signing-in' ? 'disabled' : ''}>使用 Google 登入</button>`}</div>${state.message ? `<p role="status">${esc(state.message)}</p>` : ''}`;
  panel.querySelector('[data-auth=in]')?.addEventListener('click', signIn); panel.querySelector('[data-auth=out]')?.addEventListener('click', signOut); panel.querySelector('[data-auth=picker]')?.addEventListener('click', openPicker);
  const homeGrid = app.querySelector('.feature-grid'); if (homeGrid) homeGrid.after(panel); else { const breadcrumbs = app.querySelector('.breadcrumbs'); if (breadcrumbs) breadcrumbs.after(panel); else app.prepend(panel); }
 }

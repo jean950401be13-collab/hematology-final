@@ -1,38 +1,37 @@
-import { CHAPTER_FOLDERS } from './google-config.js';
+import { ROOT_FOLDER_ID } from './google-config.js';
+import { chapterFileInfo } from './drive-files.js';
 import { getDriveAccess } from './google-auth.js';
 import { cleanData, cleanLatex } from './latex.js';
 
 let cache = {}, version = 0;
-const names = { '測驗.json':'quiz', '學習卡.json':'cards', '摘要.md':'summary', '語音.mp3':'audio' };
 export function getChapterContent(id) { return cache[id] || {}; }
 export function clearDriveContent() { version++; for (const chapter of Object.values(cache)) if (chapter.audio) URL.revokeObjectURL(chapter.audio); cache = {}; }
-// TODO: progress.json 的 Drive 寫入尚未實作；進度仍由 storage.js 保存在本機。
 export async function loadDriveContent() {
  const token = getDriveAccess(); if (!token) return false;
- const current = version; let found = false, missing = false;
- const headers = { Authorization:`Bearer ${token}` };
- await Promise.all(Object.entries(CHAPTER_FOLDERS).map(async ([chapter, folder]) => {
-  try {
-   const q = encodeURIComponent(`'${folder}' in parents and trashed=false`);
-   const response = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType)&pageSize=50`, { headers });
-   if (!response.ok) throw new Error();
-   const listing = await response.json(); const files = (listing.files || []).filter(file => Object.hasOwn(names, file.name));
-   if (!files.length) missing = true;
-   await Promise.all(files.map(async file => {
+ const current = version, headers = { Authorization:`Bearer ${token}` };
+ let found = false, pageToken;
+ try {
+  do {
+   const params = new URLSearchParams({ q:`'${ROOT_FOLDER_ID}' in parents and trashed=false`, fields:'nextPageToken,files(id,name,mimeType)', pageSize:'100' });
+   if (pageToken) params.set('pageToken', pageToken);
+   const response = await fetch(`https://www.googleapis.com/drive/v3/files?${params}`, { headers });
+   if (!response.ok) throw new Error('Drive list failed');
+   const listing = await response.json();
+   await Promise.all((listing.files || []).map(async file => {
+    const info = chapterFileInfo(file.name); if (!info || current !== version || getDriveAccess() !== token) return;
     try {
-     if (current !== version || !getDriveAccess()) return;
-     const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`, { headers }); if (!res.ok) throw new Error();
-     const type = names[file.name]; let value;
-     if (type === 'audio') value = await res.blob();
-     else if (type === 'summary') value = cleanLatex(await res.text());
-     else value = cleanData(await res.json());
-     if (current !== version || !getDriveAccess()) return;
-     if (type === 'audio') value = URL.createObjectURL(value);
-     cache[chapter] ||= {}; if (type === 'audio' && cache[chapter].audio) URL.revokeObjectURL(cache[chapter].audio);
-     cache[chapter][type] = value; found = true;
-    } catch { missing = true; }
+     const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`, { headers });
+     if (!res.ok) return;
+     let value = info.kind === 'audio' ? await res.blob() : info.kind === 'summary' ? cleanLatex(await res.text()) : cleanData(await res.json());
+     if (current !== version || getDriveAccess() !== token) return;
+     if (info.kind === 'audio') value = URL.createObjectURL(value);
+     cache[info.chapter] ||= {};
+     if (info.kind === 'audio' && cache[info.chapter].audio) URL.revokeObjectURL(cache[info.chapter].audio);
+     cache[info.chapter][info.kind] = value; found = true;
+    } catch { /* Ignore unreadable files. */ }
    }));
-  } catch { missing = true; }
- }));
- return found && !missing;
+   pageToken = listing.nextPageToken;
+  } while (pageToken && current === version && getDriveAccess() === token);
+ } catch { /* Empty or unreadable folders are reported to the user. */ }
+ return found;
 }

@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { webcrypto } from 'node:crypto';
+import { ROOT_FOLDER_ID, CHAPTER_IDS } from '../js/google-config.js';
+import { chapterWriteTarget, progressWriteTarget, isAllowedFilename, isAllowedParent, writeChapterFile, writeProgress } from '../js/drive-write.js';
+import { signIn, openPicker, signOut, getState } from '../js/google-auth.js';
+
+globalThis.crypto ||= webcrypto;
+assert.equal(isAllowedParent(ROOT_FOLDER_ID), true);
+// Non-target IDs, including IDs shaped like previously used folders, must be rejected.
+for (const id of ['other', '', '1' + 'TYNaPN-06n7VoQYwbj8wOKt4tdW-Z_B-', '1' + '396YsSB-r1YSaXQEPOzQpFpEUx-K8Dm4']) assert.equal(isAllowedParent(id), false);
+for (const id of ['9', '16', '__proto__', 10]) assert.throws(() => chapterWriteTarget(id, 'quiz'));
+for (const kind of ['other', '__proto__']) assert.throws(() => chapterWriteTarget('10', kind));
+for (const id of CHAPTER_IDS) for (const [kind, suffix, mimeType] of [['quiz','測驗.json','application/json'], ['cards','學習卡.json','application/json'], ['summary','摘要.md','text/markdown'], ['audio','語音.mp3','audio/mpeg']]) {
+ const name = `L${id}_${suffix}`;
+ assert.deepEqual(chapterWriteTarget(id, kind), { parent:ROOT_FOLDER_ID, name, mimeType });
+ assert.equal(isAllowedFilename(ROOT_FOLDER_ID, name), true);
+ assert.equal(isAllowedFilename('other', name), false);
+}
+for (const name of ['測験.json', 'L10_測験.json', '測驗.json', 'random.json', 'L16_測驗.json']) assert.equal(isAllowedFilename(ROOT_FOLDER_ID, name), false);
+assert.deepEqual(progressWriteTarget(), { parent:ROOT_FOLDER_ID, name:'progress.json', mimeType:'application/json' });
+assert.equal(isAllowedFilename(ROOT_FOLDER_ID, 'progress.json'), true);
+assert.equal(isAllowedFilename('other', 'progress.json'), false);
+let calls = [], mode = 'empty';
+globalThis.fetch = async (url, options = {}) => {
+ calls.push({ url, ...options });
+ if (url.includes('userinfo')) return { ok:true, json:async () => ({ email:'jean950401@gmail.com', email_verified:true }) };
+ if (url.includes('upload/')) return { ok:mode !== 'forbidden', status:403, json:async () => ({ id:'written' }) };
+ if (url.includes('fields=files(id,name)&')) return { ok:true, json:async () => ({ files:mode === 'empty' ? [] : [{ id:'existing', name:'progress.json' }] }) };
+ return { ok:true, json:async () => ({ files:[] }) };
+};
+await assert.rejects(writeProgress({}), /access/i);
+assert.equal(calls.length, 0);
+let pickerCallback, pickerTitle, pickerParent;
+globalThis.document = { createElement:() => ({}), head:{ appendChild:el => el.onload() } };
+globalThis.window = { location:{ protocol:'https:', host:'example.test' } };
+globalThis.google = { accounts:{ oauth2:{ initTokenClient:config => ({ requestAccessToken:() => config.callback({ access_token:'token', expires_in:3600 }) }), hasGrantedAllScopes:() => true, revoke:() => {} } }, picker:{ ViewId:{ FOLDERS:'folders' }, Action:{ PICKED:'picked' }, DocsView:class { setIncludeFolders(){return this} setSelectFolderEnabled(){return this} setMimeTypes(){return this} setParent(id){pickerParent=id;return this} }, PickerBuilder:class { addView(){return this} setOAuthToken(){return this} setDeveloperKey(){return this} setAppId(){return this} setOrigin(){return this} setTitle(title){pickerTitle=title;return this} setCallback(fn){pickerCallback=fn;return this} build(){return this} setVisible(){} } } };
+window.google = google;
+globalThis.gapi = { load:(_, options) => options.callback() };
+await signIn();
+await new Promise(resolve => setTimeout(resolve, 0));
+openPicker();
+assert.equal(pickerParent, ROOT_FOLDER_ID);
+assert.equal(pickerTitle, '選擇「測驗與語音」資料夾');
+calls = [];
+await pickerCallback({ action:'picked', docs:[{ id:ROOT_FOLDER_ID }, { id:'other' }] });
+assert.equal(calls.length, 0);
+assert.equal(getState().folderGranted, false);
+await pickerCallback({ action:'picked', docs:[{ id:ROOT_FOLDER_ID }] });
+assert.equal(getState().message, 'Drive 資料夾目前沒有內容，或尚未授權讀取。');
+calls = [];
+await writeChapterFile('10', 'quiz', {});
+assert.equal(calls.length, 2);
+assert.equal(calls[1].method, 'POST');
+assert.ok((await calls[1].body.text()).includes(JSON.stringify({ name:'L10_測驗.json', mimeType:'application/json', parents:[ROOT_FOLDER_ID] })));
+assert.equal(new URL(calls[0].url).searchParams.get('q'), `'${ROOT_FOLDER_ID}' in parents and name = 'L10_測驗.json' and trashed=false`);
+mode = 'existing'; calls = [];
+await writeProgress({});
+assert.equal(calls.length, 2);
+assert.equal(calls[1].method, 'PATCH');
+assert.ok(calls[1].url.includes('/existing?uploadType=media'));
+mode = 'forbidden'; calls = [];
+await assert.rejects(writeProgress({}), /update failed \(403\)/);
+assert.equal(calls.length, 2);
+assert.equal(calls[1].method, 'PATCH');
+signOut();
+console.log('drive-write tests passed');
