@@ -89,3 +89,12 @@
 .audio-upload { flex-basis:100%; display:flex; flex-wrap:wrap; align-items:center; gap:.4rem .6rem; }
 .audio-upload label { font-weight:600; }
 .audio-upload ul { flex-basis:100%; margin:0; padding-left:1.2rem; }
+
+/* 語音頁播放器 */
+.audio-panel{background:#111;border:0;border-radius:16px;color:#fff;max-width:520px;padding:40px clamp(24px,7vw,56px);text-align:left}
+.audio-panel .audio-art{width:min(100%,300px);height:auto;aspect-ratio:1;border-radius:12px;background:linear-gradient(145deg,#526e5e,#263a34);color:#e3eadc;font-size:clamp(70px,20vw,130px);font-weight:700;box-shadow:0 18px 35px #0008;margin:0 auto 32px}
+.audio-panel h3{font-size:22px;line-height:1.4;margin:0;overflow-wrap:anywhere}
+.audio-panel p{color:#aaa;margin:6px 0 0}
+.audio-panel audio{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.audio-progress{margin-top:30px}.audio-progress input{display:block;width:100%;margin:0;accent-color:#eee;touch-action:pan-y}.audio-times{display:flex;justify-content:space-between;color:#aaa;font-size:12px;font-variant-numeric:tabular-nums;margin-top:8px}
+.audio-controls{display:flex;align-items:center;justify-content:center;gap:clamp(24px,8vw,55px);margin:26px 0}.audio-skip,.audio-play{border:0;display:grid;place-items:center;flex:none}.audio-skip{width:48px;height:48px;padding:0;background:transparent;color:#fff;font-size:17px;letter-spacing:-3px}.audio-skip:disabled{opacity:.25;cursor:not-allowed}.audio-play{width:78px;height:78px;border-radius:50%;background:#fff;color:#111;font-size:27px}.audio-play span{line-height:1}.audio-panel .speed{color:#ccc}.audio-panel .speed select{min-height:44px;background:#292929;border-color:#555;color:#fff}.audio-panel .audio-note{text-align:center;font-size:12px;margin-top:24px}
