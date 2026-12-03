@@ -4,6 +4,7 @@ export { chapterWriteTarget, progressWriteTarget, isAllowedFilename, isAllowedPa
 
 function serialize(body, mimeType) {
  if (mimeType === 'application/json') {
+  if (body instanceof Blob) return body;
   const value = JSON.stringify(body); if (value === undefined) throw new Error('Invalid JSON body'); return value;
  }
  if (mimeType === 'text/markdown') { if (typeof body !== 'string') throw new Error('Summary must be a string'); return body; }
