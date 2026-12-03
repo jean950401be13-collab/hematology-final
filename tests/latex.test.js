@@ -11,3 +11,4 @@ console.log('LaTeX 轉換測試通過');
 assert.equal(cleanLatex('$\\gamma$-glutamyl-$\\varepsilon$-lysyl \\alpha \\beta \\delta \\epsilon \\kappa \\lambda \\sigma \\theta \\mu \\%'), 'γ-glutamyl-ε-lysyl α β δ ε κ λ σ θ μ %');
 assert.equal(cleanLatex('γ、Ca²⁺、TXA₂、α₂'), 'γ、Ca²⁺、TXA₂、α₂');
 assert.deepEqual(cleanData({figure:{image:'data:image/jpeg;base64,$abc_+/'}, other:'data:text/plain,$x_2', image:'$raw_2'}), {figure:{image:'data:image/jpeg;base64,$abc_+/'}, other:'data:text/plain,$x_2', image:'$raw_2'});
+assert.equal(cleanLatex('$\\zeta \\eta \\omega \\pi \\phi \\Delta$'), 'ζ η ω π φ Δ');

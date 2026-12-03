@@ -6,7 +6,7 @@ export function cleanLatex(value) {
     .replace(/\\(?:sim|approx)\b/g, '～')
     .replace(/\\times\b/g, '×').replace(/\\rightarrow\b/g, '→')
     .replace(/\\geq?\b/g, '≥').replace(/\\leq?\b/g, '≤')
-    .replace(/\\(alpha|beta|gamma|delta|epsilon|varepsilon|kappa|lambda|sigma|theta|mu)\b/g, (_, name) => ({alpha:'α', beta:'β', gamma:'γ', delta:'δ', epsilon:'ε', varepsilon:'ε', kappa:'κ', lambda:'λ', sigma:'σ', theta:'θ', mu:'μ'}[name]))
+    .replace(/\\(varepsilon|alpha|beta|gamma|delta|epsilon|zeta|eta|iota|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|theta|phi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega)\b/g, (_, name) => ({varepsilon:'ε', alpha:'α', beta:'β', gamma:'γ', delta:'δ', epsilon:'ε', zeta:'ζ', eta:'η', iota:'ι', kappa:'κ', lambda:'λ', mu:'μ', nu:'ν', xi:'ξ', pi:'π', rho:'ρ', sigma:'σ', tau:'τ', theta:'θ', phi:'φ', chi:'χ', psi:'ψ', omega:'ω', Gamma:'Γ', Delta:'Δ', Theta:'Θ', Lambda:'Λ', Xi:'Ξ', Pi:'Π', Sigma:'Σ', Phi:'Φ', Psi:'Ψ', Omega:'Ω'}[name]))
     .replace(/\\%/g, '%')
     .replace(/\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, '$1/$2')
     .replace(/_{2,}|[_^]\s*(?:\{([^{}]*)\}|(?!_{2})([^\s]))/g, (match, braced, single) => braced ?? single ?? match)
