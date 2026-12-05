@@ -1,4 +1,4 @@
-import { storage } from './storage.js';
+import { subjectStorage } from './storage.js';
 import { cleanLatex } from './latex.js';
 import { quizletEmbedHtml, quizletEmbedUrlFor, isAllowedQuizletEmbedUrl } from './quizlet-embed.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11,10 +11,12 @@ export function cardFigureHtml(figure) {
 }
 function sideText(card, flipped) { return flipped ? (card.back ?? card.answer ?? card.definition) : (card.front ?? card.question ?? card.term); }
 export function renderCards(root, chapter, data, summary, options = {}) {
-  data = data || {}; const cards = data.cards || []; let i = 0, flipped = false; const marks = storage.get(`cards:${chapter.id}`, {});
+  const subjectId = options.subjectId || 'hematology';
+  const store = subjectStorage(subjectId);
+  data = data || {}; const cards = data.cards || []; let i = 0, flipped = false; const marks = store.get(`cards:${chapter.id}`, {});
   const enabled = options.quizletEmbedEnabled === true;
-  // Drive JSON 的 quizletEmbed（需通過網址檢查）優先，否則用堂次對照表；兩者都只在 enabled 時才會輸出 iframe。
-  const embedUrl = enabled ? (isAllowedQuizletEmbedUrl(data.quizletEmbed) ? data.quizletEmbed : quizletEmbedUrlFor(chapter.id)) : '';
+  // Drive JSON 的 quizletEmbed（需通過網址檢查）優先，否則用血液學堂次對照表；兩者都只在 enabled 時才會輸出 iframe。
+  const embedUrl = enabled ? (isAllowedQuizletEmbedUrl(data.quizletEmbed) ? data.quizletEmbed : (subjectId === 'hematology' ? quizletEmbedUrlFor(chapter.id) : '')) : '';
   const embed = quizletEmbedHtml(embedUrl, options);
   const embedOnly = !cards.length && !!embed;
   const summaryHtml = String(summary || '').trim() ? `<div class="section-head"><div><span class="eyebrow">STUDY NOTES</span><h2>重點摘要</h2><p>先整理重點，再用卡片檢視記憶。</p></div></div><section class="summary">${markdown(summary)}</section>` : '';
@@ -22,6 +24,6 @@ export function renderCards(root, chapter, data, summary, options = {}) {
   root.innerHTML = `${summaryHtml}${flashHtml}${embed}`;
   if (embedOnly) return;
   const area = root.querySelector('.card-area');
-  function draw() { if (!cards.length) { area.innerHTML = '<div class="empty">目前沒有學習卡。</div>'; return; } const card = cards[i]; root.querySelector('.card-count').textContent = `${String(i+1).padStart(2,'0')} / ${String(cards.length).padStart(2,'0')}`; area.innerHTML = `${card.unverified ? '<div class="nlm-unverified">待核對：解析尚未完全對上簡報</div>' : ''}${(card.figure?.side ?? 'front') === (flipped ? 'back' : 'front') ? cardFigureHtml(card.figure) : ''}<button class="flashcard" aria-label="翻轉卡片"><span class="card-face">${flipped ? '背面 / ANSWER' : '正面 / QUESTION'}</span><strong>${cardText(sideText(card, flipped))}</strong><span class="flip-hint">↻ &nbsp; 點擊翻面</span></button><div class="mark-row"><span>這張卡片的熟悉度</span><div><button class="mark ${marks[i] === 'unfamiliar' ? 'selected' : ''}" data-mark="unfamiliar">不熟</button><button class="mark ${marks[i] === 'known' ? 'selected' : ''}" data-mark="known">會了 ✓</button></div></div><div class="card-nav"><button class="secondary prev" ${i === 0 ? 'disabled' : ''}>← 上一張</button><button class="secondary next" ${i === cards.length-1 ? 'disabled' : ''}>下一張 →</button></div>`; area.querySelector('.flashcard').onclick = () => { flipped = !flipped; draw(); }; area.querySelector('.prev').onclick = () => { i--; flipped = false; draw(); }; area.querySelector('.next').onclick = () => { i++; flipped = false; draw(); }; area.querySelectorAll('.mark').forEach(b => b.onclick = () => { marks[i] = b.dataset.mark; storage.set(`cards:${chapter.id}`, marks); draw(); }); }
+  function draw() { if (!cards.length) { area.innerHTML = '<div class="empty">目前沒有學習卡。</div>'; return; } const card = cards[i]; root.querySelector('.card-count').textContent = `${String(i+1).padStart(2,'0')} / ${String(cards.length).padStart(2,'0')}`; area.innerHTML = `${card.unverified ? '<div class="nlm-unverified">待核對：解析尚未完全對上簡報</div>' : ''}${(card.figure?.side ?? 'front') === (flipped ? 'back' : 'front') ? cardFigureHtml(card.figure) : ''}<button class="flashcard" aria-label="翻轉卡片"><span class="card-face">${flipped ? '背面 / ANSWER' : '正面 / QUESTION'}</span><strong>${cardText(sideText(card, flipped))}</strong><span class="flip-hint">↻ &nbsp; 點擊翻面</span></button><div class="mark-row"><span>這張卡片的熟悉度</span><div><button class="mark ${marks[i] === 'unfamiliar' ? 'selected' : ''}" data-mark="unfamiliar">不熟</button><button class="mark ${marks[i] === 'known' ? 'selected' : ''}" data-mark="known">會了 ✓</button></div></div><div class="card-nav"><button class="secondary prev" ${i === 0 ? 'disabled' : ''}>← 上一張</button><button class="secondary next" ${i === cards.length-1 ? 'disabled' : ''}>下一張 →</button></div>`; area.querySelector('.flashcard').onclick = () => { flipped = !flipped; draw(); }; area.querySelector('.prev').onclick = () => { i--; flipped = false; draw(); }; area.querySelector('.next').onclick = () => { i++; flipped = false; draw(); }; area.querySelectorAll('.mark').forEach(b => b.onclick = () => { marks[i] = b.dataset.mark; store.set(`cards:${chapter.id}`, marks); draw(); }); }
   draw();
 }

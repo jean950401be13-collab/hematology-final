@@ -1,11 +1,13 @@
-import { storage } from './storage.js';
+import { subjectStorage } from './storage.js';
 import { cleanLatex } from './latex.js';
+import { formatChapterLabel, subjectRoute } from './subjects.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const text = s => esc(cleanLatex(s).replace(/\s*～\s*/g, '～'));
 
-export function renderQuiz(root, chapter, data, wrongOnly = false) {
+export function renderQuiz(root, chapter, data, wrongOnly = false, options = {}) {
+  const store = subjectStorage(options.subjectId || 'hematology');
   const all = data.questions || [];
-  const wrong = storage.get('wrong', {});
+  const wrong = store.get('wrong', {});
   let sequence = all.map((_, i) => i).filter(i => !wrongOnly || wrong[`${chapter.id}:${i}`]);
   let answers = {}, position = 0, hintOpen = false, reviewing = false, filter = 'wrong', menuOpen = false;
   const labels = { correct: '答對', wrong: '答錯', skipped: '跳過' };
@@ -16,13 +18,13 @@ export function renderQuiz(root, chapter, data, wrongOnly = false) {
     const q = all[i], answer = answers[i];
     answer.graded = true;
     answer.correct = correct ?? q.options.every((o, j) => !!o.isCorrect === answer.selected.includes(j));
-    const stats = storage.get(`quiz:${chapter.id}`, {});
+    const stats = store.get(`quiz:${chapter.id}`, {});
     stats[i] = answer.correct;
-    storage.set(`quiz:${chapter.id}`, stats);
-    const savedWrong = storage.get('wrong', {});
+    store.set(`quiz:${chapter.id}`, stats);
+    const savedWrong = store.get('wrong', {});
     if (answer.correct) delete savedWrong[`${chapter.id}:${i}`];
     else savedWrong[`${chapter.id}:${i}`] = { chapterId: chapter.id, index: i };
-    storage.set('wrong', savedWrong);
+    store.set('wrong', savedWrong);
     hintOpen = false;
   }
   function showQuestion() {
@@ -87,10 +89,14 @@ export function renderQuiz(root, chapter, data, wrongOnly = false) {
   if (sequence.length) showQuestion();
   else root.innerHTML = '<div class="empty">目前沒有錯題，繼續保持！</div>';
 }
-export function renderWrongBook(root, chapters) {
-  const wrong = storage.get('wrong', {}); const ids = [...new Set(Object.values(wrong).map(x => x.chapterId))];
-  root.innerHTML = `<div class="section-head"><div><span class="eyebrow">YOUR COLLECTION</span><h2>錯題本</h2><p>回顧做錯的題目，再試一次。</p></div></div><label class="filter">依堂次篩選 <select><option value="all">全部堂次</option>${chapters.map(c => `<option value="${esc(c.id)}">${esc(c.id === 'demo' ? c.title : `堂次 ${c.id} ${c.title || ''}`)}</option>`).join('')}</select></label><div class="wrong-list"></div>`;
+export function renderWrongBook(root, chapters, options = {}) {
+  const subjectId = options.subjectId || 'hematology';
+  const store = subjectStorage(subjectId);
+  const wrong = store.get('wrong', {});
+  const chapterIds = new Set(chapters.map(c => c.id));
+  const ids = [...new Set(Object.values(wrong).map(x => x.chapterId))].filter(x => chapterIds.has(x));
+  root.innerHTML = `<div class="section-head"><div><span class="eyebrow">YOUR COLLECTION</span><h2>錯題本</h2><p>回顧做錯的題目，再試一次。</p></div></div><label class="filter">依堂次篩選 <select><option value="all">全部堂次</option>${chapters.map(c => `<option value="${esc(c.id)}">${esc(formatChapterLabel(c, subjectId))}</option>`).join('')}</select></label><div class="wrong-list"></div>`;
   const list = root.querySelector('.wrong-list');
-  function update() { const id = root.querySelector('select').value; const filtered = ids.filter(x => id === 'all' || x === id); list.innerHTML = filtered.length ? filtered.map(x => { const c = chapters.find(ch => ch.id === x); if (!c) return ''; const count = Object.values(wrong).filter(w => w.chapterId === x).length; return `<a class="wrong-item" href="#/quiz/${encodeURIComponent(x)}/wrong"><span><strong>${esc(x === 'demo' ? c.title : `堂次 ${x} ${c.title || ''}`)}</strong><small>${count} 題待複習</small></span><span>重做錯題 →</span></a>`; }).join('') : '<div class="empty">這裡還沒有錯題。</div>'; }
+  function update() { const id = root.querySelector('select').value; const filtered = ids.filter(x => id === 'all' || x === id); list.innerHTML = filtered.length ? filtered.map(x => { const c = chapters.find(ch => ch.id === x); if (!c) return ''; const count = Object.values(wrong).filter(w => w.chapterId === x).length; return `<a class="wrong-item" href="${subjectRoute(subjectId, 'quiz', x, 'wrong')}"><span><strong>${esc(formatChapterLabel(c, subjectId))}</strong><small>${count} 題待複習</small></span><span>重做錯題 →</span></a>`; }).join('') : '<div class="empty">這裡還沒有錯題。</div>'; }
   root.querySelector('select').addEventListener('change', update); update();
 }

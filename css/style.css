@@ -108,3 +108,26 @@
 .flashcard strong{overflow-wrap:anywhere;text-align:center}
 .quizlet-embed{max-width:760px;margin:40px auto 70px}
 .quizlet-embed iframe{display:block;width:100%;min-height:700px;border:0;border-radius:8px;background:#fff}
+
+/* 病理學：代碼型堂次卡片、長代碼語音封面與行動版觸控尺寸 */
+.chapter-grid-code{grid-template-columns:repeat(3,minmax(0,1fr))}
+.chapter-code{min-width:0}
+.chapter-code .chapter-top{flex-wrap:wrap;gap:6px}
+.chapter-code .chapter-badge{white-space:nowrap}
+.chapter-code .chapter-main{flex-direction:column;align-items:flex-start;gap:8px;margin:16px 0}
+.chapter-code .chapter-main>div{min-width:0;max-width:100%}
+.chapter-code .chapter-no{font-size:clamp(22px,2.4vw,30px);line-height:1.15;letter-spacing:.02em;overflow-wrap:anywhere;max-width:100%}
+.chapter-code .chapter-main h2{font-size:15px;line-height:1.45;margin:0;overflow-wrap:break-word}
+.audio-panel .audio-art.audio-art-code{font-size:clamp(28px,8vw,52px);padding:16px;text-align:center;overflow-wrap:anywhere}
+.pathology-page .detail-title h1{overflow-wrap:anywhere}
+.pathology-page .audio-upload input{max-width:100%;min-height:48px}
+.pathology-page .audio-panel .speed select,.pathology-page .nlm-pill,.pathology-page .nlm-legend-item{min-height:48px}
+@media(max-width:700px){
+  .chapter-grid-code{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .chapter-code{padding:14px;min-height:175px}
+  .chapter-code .chapter-no{font-size:19px}
+  .chapter-code .chapter-main h2{font-size:13px}
+}
+@media(max-width:380px){
+  .chapter-grid-code{grid-template-columns:1fr}
+}
