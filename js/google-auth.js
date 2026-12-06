@@ -1,7 +1,7 @@
 import { CLIENT_ID, PICKER_API_KEY, APP_ID, SCOPES, ALLOWED_EMAIL, ROOT_FOLDER_ID } from './google-config.js';
 import { clearDriveContent, loadDriveContent } from './drive-content.js';
 
-let token = null, expiresAt = 0, expiryTimer, client, scripts, requested = false, generation = 0;
+let token = null, expiresAt = 0, expiryTimer, client, requested = false, generation = 0;
 let state = { status: 'signed-out', email: '', folderGranted: false, message: '' };
 const listeners = new Set();
 let selected = new Set();
@@ -13,28 +13,48 @@ export function getDriveAccess() {
  return state.status === 'signed-in' && state.email.trim().toLowerCase() === ALLOWED_EMAIL && state.folderGranted && selected.size ? token : null;
 }
 function reset(revoke = true) {
- generation++; clearTimeout(expiryTimer); const old = token; token = null; expiresAt = 0; selected.clear(); clearDriveContent();
+ generation++; clearTimeout(expiryTimer); clearTimeout(signInTimer); const old = token; token = null; expiresAt = 0; selected.clear(); clearDriveContent();
  if (revoke && old && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(old, () => {});
 }
 export function signOut() { reset(); update({ status:'signed-out', email:'', folderGranted:false, message:'' }); }
-function script(src) { return new Promise((resolve, reject) => { const el = document.createElement('script'); el.src = src; el.onload = resolve; el.onerror = reject; document.head.appendChild(el); }); }
-function loadScripts() {
- if (!scripts) scripts = Promise.all([script('https://accounts.google.com/gsi/client'), script('https://apis.google.com/js/api.js')]).then(() => new Promise((resolve, reject) => gapi.load('picker', { callback: resolve, onerror: reject, timeout: 15000, ontimeout: reject }))).catch(err => { scripts = null; throw err; });
- return scripts;
+const SCRIPT_TIMEOUT_MS = 10000, SIGN_IN_TIMEOUT_MS = 120000;
+let gis, picker, signInTimer;
+function script(src) { return new Promise((resolve, reject) => { const el = document.createElement('script'); const timer = setTimeout(reject, SCRIPT_TIMEOUT_MS, new Error('timeout')); el.src = src; el.async = true; el.onload = () => { clearTimeout(timer); resolve(); }; el.onerror = e => { clearTimeout(timer); reject(e); }; document.head.appendChild(el); }); }
+function loadGis() {
+ if (!gis) gis = script('https://accounts.google.com/gsi/client').catch(err => { gis = null; throw err; });
+ return gis;
 }
-export async function signIn() {
- if (state.status === 'signing-in') return;
+function loadPicker() {
+ if (!picker) picker = script('https://apis.google.com/js/api.js').then(() => new Promise((resolve, reject) => gapi.load('picker', { callback: resolve, onerror: reject, timeout: 15000, ontimeout: reject }))).catch(err => { picker = null; throw err; });
+ return picker;
+}
+// Call once the page is rendered so the Google script is already loaded when the user taps the button
+// (iOS only lets a popup open synchronously inside the tap).
+export function preloadGoogle() { loadGis().catch(() => {}); }
+function fail(message) { reset(); update({ status:'signed-out', email:'', folderGranted:false, message }); }
+function getClient() {
+ if (!client) client = google.accounts.oauth2.initTokenClient({ client_id:CLIENT_ID, scope:SCOPES, login_hint:ALLOWED_EMAIL, include_granted_scopes:false, callback:handleToken, error_callback:err => {
+  if (state.status !== 'signing-in') return;
+  fail(err?.type === 'popup_failed_to_open' ? '瀏覽器擋住了 Google 登入視窗。請用 Safari 直接開啟本網站，並允許彈出式視窗後再按一次。' : 'Google 登入未完成，請再試一次。');
+ } });
+ return client;
+}
+function request() {
+ const current = generation;
+ signInTimer = setTimeout(() => { if (current === generation && state.status === 'signing-in') fail('Google 登入逾時，請再按一次「使用 Google 登入」。'); }, SIGN_IN_TIMEOUT_MS);
+ getClient().requestAccessToken({ prompt: requested ? '' : 'consent' }); requested = true;
+}
+export function signIn() {
+ // Never early-return while signing in: the button must always be able to retry.
  reset(); update({ status:'signing-in', email:'', folderGranted:false, message:'' }); const current = generation;
- try {
-  await loadScripts(); if (current !== generation) return;
-  if (!client) client = google.accounts.oauth2.initTokenClient({ client_id:CLIENT_ID, scope:SCOPES, login_hint:ALLOWED_EMAIL, include_granted_scopes:false, callback:handleToken, error_callback:() => { reset(); update({ status:'signed-out', email:'', folderGranted:false, message:'Google 登入未完成，請再試一次。' }); } });
-  client.requestAccessToken({ prompt: requested ? '' : 'consent' }); requested = true;
- } catch { if (current === generation) { reset(); update({ status:'signed-out', email:'', folderGranted:false, message:'無法載入 Google 登入服務，請再試一次。' }); } }
+ // Fast path: the script is preloaded, so requestAccessToken runs inside the user's tap and the popup opens.
+ if (window.google?.accounts?.oauth2) { try { request(); } catch { fail('無法開啟 Google 登入，請再試一次。'); } return Promise.resolve(); }
+ return loadGis().then(() => { if (current === generation) request(); }).catch(() => { if (current === generation) fail('無法載入 Google 登入服務，請檢查網路後再按一次。'); });
 }
 async function handleToken(response) {
  if (state.status !== 'signing-in') { if (response.access_token) google.accounts.oauth2.revoke(response.access_token, () => {}); return; }
  if (response.error || !response.access_token) { reset(); update({ status:'signed-out', message:'Google 登入未完成，請再試一次。' }); return; }
- token = response.access_token; expiresAt = Date.now() + Number(response.expires_in || 0) * 1000; const current = generation;
+ clearTimeout(signInTimer); loadPicker().catch(() => {}); token = response.access_token; expiresAt = Date.now() + Number(response.expires_in || 0) * 1000; const current = generation;
  if (!google.accounts.oauth2.hasGrantedAllScopes(response, 'https://www.googleapis.com/auth/drive.file')) { reset(); update({ status:'signed-out', message:'需要同意 Google Drive 檔案權限才能讀取題庫。' }); return; }
  try {
   const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers:{ Authorization:`Bearer ${token}` } }); if (!res.ok) throw new Error();
@@ -46,9 +66,10 @@ async function handleToken(response) {
   update({ status:'signed-in', email, folderGranted:false, message:'' });
  } catch { if (current === generation) { reset(); update({ status:'signed-out', email:'', folderGranted:false, message:'無法驗證 Google 帳號，請再試一次。' }); } }
 }
-export function openPicker() {
+export async function openPicker() {
  if (state.status !== 'signed-in' || !token || Date.now() >= expiresAt) { if (token && Date.now() >= expiresAt) signOut(); return; }
  const current = generation;
+ if (!window.google?.picker) { try { await loadPicker(); } catch { update({ message:'無法載入 Google 資料夾選擇器，請再試一次。' }); return; } if (current !== generation || state.status !== 'signed-in' || !token) return; }
  const view = new google.picker.DocsView(google.picker.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes('application/vnd.google-apps.folder').setParent(ROOT_FOLDER_ID);
  new google.picker.PickerBuilder().addView(view).setOAuthToken(token).setDeveloperKey(PICKER_API_KEY).setAppId(APP_ID).setOrigin(window.location.protocol + '//' + window.location.host).setTitle('選擇「測驗與語音」資料夾').setCallback(async data => {
   if (current !== generation || state.status !== 'signed-in' || Date.now() >= expiresAt) return;

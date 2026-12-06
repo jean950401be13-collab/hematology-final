@@ -1,4 +1,4 @@
-import { getState, subscribe, signIn, signOut, openPicker } from './google-auth.js';
+import { getState, subscribe, signIn, signOut, openPicker, preloadGoogle } from './google-auth.js';
 import { getChapterContent } from './drive-content.js';
 import { cleanData, cleanLatex } from './latex.js';
 import { route, startRouter } from './router.js';
@@ -83,10 +83,11 @@ function chaptersPage(subjectId, type) {
 }
 function authPanel(parsed) {
  const state = getState(), signedIn = state.status === 'signed-in';
+ if (!signedIn) preloadGoogle();
  const subjectId = parsed.subjectId || 'hematology';
  const isChapterList = parsed.kind === 'feature' && !parsed.id;
  const panel = document.createElement('section'); panel.className = 'auth-panel'; panel.setAttribute('aria-label', 'Google 登入');
- panel.innerHTML = `<span>${signedIn ? `已登入：${esc(state.email)}` : state.status === 'signing-in' ? '正在登入 Google…' : '登入 Google 後才能讀取私人題庫'}</span><div class="auth-actions">${signedIn ? '<button class="secondary" data-auth="picker">選擇「測驗與語音」資料夾</button><button class="secondary" data-auth="out">登出</button>' : `<button class="secondary" data-auth="in" ${state.status === 'signing-in' ? 'disabled' : ''}>使用 Google 登入</button>`}</div>${state.message ? `<p role="status">${esc(state.message)}</p>` : ''}${isChapterList && parsed.type === 'audio' ? audioUploadHtml(state, uploadItems[subjectId], uploading, subjectId) : ''}${isChapterList && parsed.type === 'quiz' ? quizUploadHtml(state, quizUploadItems[subjectId], quizUploading, subjectId) : ''}${isChapterList && parsed.type === 'cards' ? cardsUploadHtml(state, cardsUploadItems[subjectId], cardsUploading, subjectId) : ''}`;
+ panel.innerHTML = `<span>${signedIn ? `已登入：${esc(state.email)}` : state.status === 'signing-in' ? '正在登入 Google…' : '登入 Google 後才能讀取私人題庫'}</span><div class="auth-actions">${signedIn ? '<button class="secondary" data-auth="picker">選擇「測驗與語音」資料夾</button><button class="secondary" data-auth="out">登出</button>' : `<button class="secondary" data-auth="in" >${state.status === 'signing-in' ? '重新登入 Google' : '使用 Google 登入'}</button>`}</div>${state.message ? `<p role="status">${esc(state.message)}</p>` : ''}${isChapterList && parsed.type === 'audio' ? audioUploadHtml(state, uploadItems[subjectId], uploading, subjectId) : ''}${isChapterList && parsed.type === 'quiz' ? quizUploadHtml(state, quizUploadItems[subjectId], quizUploading, subjectId) : ''}${isChapterList && parsed.type === 'cards' ? cardsUploadHtml(state, cardsUploadItems[subjectId], cardsUploading, subjectId) : ''}`;
  panel.querySelector('[data-auth=in]')?.addEventListener('click', signIn); panel.querySelector('[data-auth=out]')?.addEventListener('click', signOut); panel.querySelector('[data-auth=picker]')?.addEventListener('click', openPicker);
  panel.querySelector('#audio-upload-input')?.addEventListener('change', event => handleAudioUpload(event, subjectId));
  panel.querySelector('#quiz-upload-input')?.addEventListener('change', event => handleQuizUpload(event, subjectId));
