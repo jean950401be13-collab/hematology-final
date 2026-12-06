@@ -12,7 +12,7 @@ export function quizUploadHtml(state, items = [], uploading = false, subjectId =
  const hint = subjectId === 'pathology'
   ? '請選擇病理堂次 <堂次代碼>_測驗.json（如 1106_測驗.json、1204M_測驗.json、Endocrine_測驗.json，檔名需完全相同）。'
   : '請選擇 L10_測驗.json 至 L14_測驗.json（檔名需完全相同）。';
- return `<div class="audio-upload"><label for="quiz-upload-input">放入測驗</label> <input id="quiz-upload-input" type="file" accept="application/json,.json" multiple ${ready ? '' : 'disabled'}><p>${state.folderGranted ? esc(hint) : '請先按上方「選擇「測驗與語音」資料夾」，才能放入測驗。'}</p>${items.length ? `<ul role="status">${items.map(item => `<li>${esc(item.name)}：${esc(item.message)}</li>`).join('')}</ul>` : ''}</div>`;
+ return `<div class="audio-upload"><label for="quiz-upload-input">放入測驗</label> <input id="quiz-upload-input" type="file" accept="application/json,.json" multiple ${ready ? '' : 'disabled'}> <button type="button" class="secondary" data-drive-pick="quiz" ${ready ? '' : 'disabled'}>從 Google 雲端硬碟選擇</button><p>${state.folderGranted ? esc(hint) : '請先按上方「選擇「測驗與語音」資料夾」，才能放入測驗。'}</p>${items.length ? `<ul role="status">${items.map(item => `<li>${esc(item.name)}：${esc(item.message)}</li>`).join('')}</ul>` : ''}</div>`;
 }
 
 export const QUIZ_UPLOAD_CHAPTERS = uploadFilenamesFor('hematology', 'quiz');

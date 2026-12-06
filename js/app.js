@@ -1,4 +1,5 @@
-import { getState, subscribe, signIn, signOut, openPicker, preloadGoogle } from './google-auth.js';
+import { getState, subscribe, signIn, signOut, openPicker, preloadGoogle, openFilePicker } from './google-auth.js';
+import { pickMimeTypes, downloadPickedFiles } from './drive-pick.js';
 import { getChapterContent } from './drive-content.js';
 import { cleanData, cleanLatex } from './latex.js';
 import { route, startRouter } from './router.js';
@@ -89,10 +90,30 @@ function authPanel(parsed) {
  const panel = document.createElement('section'); panel.className = 'auth-panel'; panel.setAttribute('aria-label', 'Google 登入');
  panel.innerHTML = `<span>${signedIn ? `已登入：${esc(state.email)}` : state.status === 'signing-in' ? '正在登入 Google…' : '登入 Google 後才能讀取私人題庫'}</span><div class="auth-actions">${signedIn ? '<button class="secondary" data-auth="picker">選擇「測驗與語音」資料夾</button><button class="secondary" data-auth="out">登出</button>' : `<button class="secondary" data-auth="in" >${state.status === 'signing-in' ? '重新登入 Google' : '使用 Google 登入'}</button>`}</div>${state.message ? `<p role="status">${esc(state.message)}</p>` : ''}${isChapterList && parsed.type === 'audio' ? audioUploadHtml(state, uploadItems[subjectId], uploading, subjectId) : ''}${isChapterList && parsed.type === 'quiz' ? quizUploadHtml(state, quizUploadItems[subjectId], quizUploading, subjectId) : ''}${isChapterList && parsed.type === 'cards' ? cardsUploadHtml(state, cardsUploadItems[subjectId], cardsUploading, subjectId) : ''}`;
  panel.querySelector('[data-auth=in]')?.addEventListener('click', signIn); panel.querySelector('[data-auth=out]')?.addEventListener('click', signOut); panel.querySelector('[data-auth=picker]')?.addEventListener('click', openPicker);
+ for (const type of ['audio', 'quiz', 'cards']) panel.querySelector(`[data-drive-pick=${type}]`)?.addEventListener('click', () => pickFromDrive(type, subjectId));
  panel.querySelector('#audio-upload-input')?.addEventListener('change', event => handleAudioUpload(event, subjectId));
  panel.querySelector('#quiz-upload-input')?.addEventListener('change', event => handleQuizUpload(event, subjectId));
  panel.querySelector('#cards-upload-input')?.addEventListener('change', event => handleCardsUpload(event, subjectId));
  const homeGrid = app.querySelector('.feature-grid'); if (homeGrid) homeGrid.after(panel); else { const breadcrumbs = app.querySelector('.breadcrumbs'); if (breadcrumbs) breadcrumbs.after(panel); else app.prepend(panel); }
+}
+const driveKinds = {
+ audio: { run: uploadAudioFiles, items: () => uploadItems, get busy() { return uploading; }, set busy(v) { uploading = v; } },
+ quiz: { run: uploadQuizFiles, items: () => quizUploadItems, get busy() { return quizUploading; }, set busy(v) { quizUploading = v; } },
+ cards: { run: uploadCardFiles, items: () => cardsUploadItems, get busy() { return cardsUploading; }, set busy(v) { cardsUploading = v; } }
+};
+// 從 Google 雲端硬碟選檔：下載後走和本機選檔完全相同的驗證、對應堂次與寫入流程。
+async function pickFromDrive(type, subjectId) {
+ const kind = driveKinds[type]; if (!kind || kind.busy) return;
+ const docs = await openFilePicker(pickMimeTypes(type, subjectId), subjectId);
+ if (!docs.length || kind.busy) return;
+ const show = items => { kind.items()[subjectId] = items; render(); };
+ kind.busy = true; show(docs.map(d => ({ name:d.name, status:'waiting', message:'等待從雲端硬碟下載' })));
+ try {
+  const status = new Map(docs.map(d => [d.name, { name:d.name, status:'waiting', message:'等待從雲端硬碟下載' }]));
+  const { files, failures } = await downloadPickedFiles(docs, item => { status.set(item.name, item); show([...status.values()]); });
+  if (!files.length) { show(failures); return; }
+  await kind.run(files, items => show([...failures, ...items]), undefined, subjectId);
+ } finally { kind.busy = false; render(); }
 }
 async function handleAudioUpload(event, subjectId) {
  const input = event.target, files = Array.from(input.files || []); input.value = '';

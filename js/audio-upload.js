@@ -12,7 +12,7 @@ export function audioUploadHtml(state, items = [], uploading = false, subjectId 
  const hint = subjectId === 'pathology'
   ? '請選擇病理堂次 <堂次代碼>_語音.mp3（如 1106_語音.mp3、1204M_語音.mp3、Endocrine_語音.mp3，檔名需完全相同）。'
   : '請選擇 L10_語音.mp3 至 L14_語音.mp3（檔名需完全相同）。';
- return `<div class="audio-upload"><label for="audio-upload-input">放入語音</label> <input id="audio-upload-input" type="file" accept="audio/mpeg,.mp3" multiple ${ready ? '' : 'disabled'}><p>${state.folderGranted ? esc(hint) : '請先按上方「選擇「測驗與語音」資料夾」，才能放入語音。'}</p>${items.length ? `<ul role="status">${items.map(item => `<li>${esc(item.name)}：${esc(item.message)}</li>`).join('')}</ul>` : ''}</div>`;
+ return `<div class="audio-upload"><label for="audio-upload-input">放入語音</label> <input id="audio-upload-input" type="file" accept="audio/mpeg,.mp3" multiple ${ready ? '' : 'disabled'}> <button type="button" class="secondary" data-drive-pick="audio" ${ready ? '' : 'disabled'}>從 Google 雲端硬碟選擇</button><p>${state.folderGranted ? esc(hint) : '請先按上方「選擇「測驗與語音」資料夾」，才能放入語音。'}</p>${items.length ? `<ul role="status">${items.map(item => `<li>${esc(item.name)}：${esc(item.message)}</li>`).join('')}</ul>` : ''}</div>`;
 }
 
 // Only these exact filenames are accepted, and each maps to one fixed chapter.

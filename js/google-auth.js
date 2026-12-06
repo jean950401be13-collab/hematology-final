@@ -1,4 +1,4 @@
-import { CLIENT_ID, PICKER_API_KEY, APP_ID, SCOPES, ALLOWED_EMAIL, ROOT_FOLDER_ID } from './google-config.js';
+import { CLIENT_ID, PICKER_API_KEY, APP_ID, SCOPES, ALLOWED_EMAIL, ROOT_FOLDER_ID, PATHOLOGY_UPLOAD_SOURCE_FOLDER_ID } from './google-config.js';
 import { clearDriveContent, loadDriveContent } from './drive-content.js';
 
 let token = null, expiresAt = 0, expiryTimer, client, requested = false, generation = 0;
@@ -80,4 +80,18 @@ export async function openPicker() {
   const result = await loadDriveContent(); if (current !== generation || !getDriveAccess()) return;
   update({ message:result ? '' : 'Drive 資料夾目前沒有內容，或尚未授權讀取。' });
  }).build().setVisible(true);
+}
+// Multi-select Drive file picker for the upload entries. Resolves to [{ id, name, mimeType }] ([] if cancelled).
+export async function openFilePicker(mimeTypes, subjectId = 'hematology') {
+ if (state.status !== 'signed-in' || !token || Date.now() >= expiresAt) { if (token && Date.now() >= expiresAt) signOut(); return []; }
+ const current = generation;
+ if (!window.google?.picker) { try { await loadPicker(); } catch { update({ message:'無法載入 Google 檔案選擇器，請再試一次。' }); return []; } if (current !== generation || state.status !== 'signed-in' || !token) return []; }
+ return new Promise(resolve => {
+  const view = new google.picker.DocsView(google.picker.ViewId.DOCS).setIncludeFolders(false).setSelectFolderEnabled(false).setMimeTypes(mimeTypes.join(','));
+  if (subjectId === 'pathology') view.setParent(PATHOLOGY_UPLOAD_SOURCE_FOLDER_ID);
+  new google.picker.PickerBuilder().addView(view).enableFeature(google.picker.Feature.MULTISELECT_ENABLED).setOAuthToken(token).setDeveloperKey(PICKER_API_KEY).setAppId(APP_ID).setOrigin(window.location.protocol + '//' + window.location.host).setTitle('從 Google 雲端硬碟選擇檔案').setCallback(data => {
+   if (data.action === google.picker.Action.PICKED) resolve(current === generation ? (data.docs || []).map(d => ({ id:d.id, name:d.name, mimeType:d.mimeType })) : []);
+   else if (data.action === google.picker.Action.CANCEL) resolve([]);
+  }).build().setVisible(true);
+ });
 }

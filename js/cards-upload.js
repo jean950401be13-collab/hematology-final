@@ -15,7 +15,7 @@ export function cardsUploadHtml(state, items = [], uploading = false, subjectId 
  const hint = isPathology
   ? '請選擇病理堂次 <堂次代碼>_學習卡.json 或 <堂次代碼>_摘要.md（如 1106_學習卡.json、Endocrine_摘要.md，檔名需完全相同）。'
   : '請選擇 L10_學習卡.json 至 L14_學習卡.json（檔名需完全相同）。';
- return `<div class="audio-upload"><label for="cards-upload-input">放入學習卡</label> <input id="cards-upload-input" type="file" accept="${accept}" multiple ${ready ? '' : 'disabled'}><p>${state.folderGranted ? esc(hint) : '請先按上方「選擇「測驗與語音」資料夾」，才能放入學習卡。'}</p>${items.length ? `<ul role="status">${items.map(item => `<li>${esc(item.name)}：${esc(item.message)}</li>`).join('')}</ul>` : ''}</div>`;
+ return `<div class="audio-upload"><label for="cards-upload-input">放入學習卡</label> <input id="cards-upload-input" type="file" accept="${accept}" multiple ${ready ? '' : 'disabled'}> <button type="button" class="secondary" data-drive-pick="cards" ${ready ? '' : 'disabled'}>從 Google 雲端硬碟選擇</button><p>${state.folderGranted ? esc(hint) : '請先按上方「選擇「測驗與語音」資料夾」，才能放入學習卡。'}</p>${items.length ? `<ul role="status">${items.map(item => `<li>${esc(item.name)}：${esc(item.message)}</li>`).join('')}</ul>` : ''}</div>`;
 }
 
 export const CARDS_UPLOAD_CHAPTERS = uploadFilenamesFor('hematology', 'cards');
