@@ -1,6 +1,6 @@
 import { getState, subscribe, signIn, signOut, openPicker, preloadGoogle, openFilePicker, restoreSession } from './google-auth.js';
 import { pickMimeTypes, downloadPickedFiles } from './drive-pick.js';
-import { getChapterContent } from './drive-content.js';
+import { getChapterContent, hydrateCachedDriveContent, hasCachedContent } from './drive-content.js';
 import { cleanData, cleanLatex } from './latex.js';
 import { route, startRouter } from './router.js';
 import { renderQuiz, renderWrongBook } from './quiz.js';
@@ -118,7 +118,7 @@ function authPanel(parsed) {
  const subjectId = parsed.subjectId || 'hematology';
  const isChapterList = parsed.kind === 'feature' && !parsed.id;
  const panel = document.createElement('section'); panel.className = 'auth-panel'; panel.setAttribute('aria-label', 'Google 登入');
- panel.innerHTML = `<span>${signedIn ? `已登入：${esc(state.email)}` : state.status === 'signing-in' ? '正在登入 Google…' : '登入 Google 後才能讀取私人題庫'}</span><div class="auth-actions">${signedIn ? '<button class="secondary" data-auth="picker">選擇「測驗與語音」資料夾</button><button class="secondary" data-auth="out">登出</button>' : `<button class="secondary" data-auth="in" >${state.status === 'signing-in' ? '重新登入 Google' : '使用 Google 登入'}</button>`}</div>${state.message ? `<p role="status">${esc(state.message)}</p>` : ''}${isChapterList && parsed.type === 'audio' ? audioUploadHtml(state, uploadItems[subjectId], uploading, subjectId) : ''}${isChapterList && parsed.type === 'quiz' ? quizUploadHtml(state, quizUploadItems[subjectId], quizUploading, subjectId) : ''}${isChapterList && parsed.type === 'cards' ? cardsUploadHtml(state, cardsUploadItems[subjectId], cardsUploading, subjectId) : ''}`;
+ panel.innerHTML = `<span>${signedIn ? `已登入：${esc(state.email)}` : state.status === 'signing-in' ? '正在登入 Google…' : hasCachedContent() ? '已載入本機快取題庫（免登入即可刷題；有新題庫時再同步）' : '登入 Google 後才能讀取私人題庫'}</span><div class="auth-actions">${signedIn ? '<button class="secondary" data-auth="picker">選擇「測驗與語音」資料夾</button><button class="secondary" data-auth="out">登出</button>' : `<button class="secondary" data-auth="in" >${state.status === 'signing-in' ? '重新登入 Google' : hasCachedContent() ? '同步 Google Drive' : '使用 Google 登入'}</button>`}</div>${state.message ? `<p role="status">${esc(state.message)}</p>` : ''}${isChapterList && parsed.type === 'audio' ? audioUploadHtml(state, uploadItems[subjectId], uploading, subjectId) : ''}${isChapterList && parsed.type === 'quiz' ? quizUploadHtml(state, quizUploadItems[subjectId], quizUploading, subjectId) : ''}${isChapterList && parsed.type === 'cards' ? cardsUploadHtml(state, cardsUploadItems[subjectId], cardsUploading, subjectId) : ''}`;
  panel.querySelector('[data-auth=in]')?.addEventListener('click', signIn); panel.querySelector('[data-auth=out]')?.addEventListener('click', signOut); panel.querySelector('[data-auth=picker]')?.addEventListener('click', openPicker);
  for (const type of ['audio', 'quiz', 'cards']) panel.querySelector(`[data-drive-pick=${type}]`)?.addEventListener('click', () => pickFromDrive(type, subjectId));
  panel.querySelector('#audio-upload-input')?.addEventListener('change', event => handleAudioUpload(event, subjectId));
@@ -207,4 +207,4 @@ async function renderRoute(parsed) {
 }
 function render() { const parsed = parseRoute(route()); saveLastVisit(parsed); renderRoute(parsed); if (parsed.kind === 'home' || parsed.kind === 'feature') authPanel(parsed); }
 subscribe(render);
-try { manifest = await load('content/manifest.json'); restoreSession().catch(() => {}); startRouter(render); } catch { app.innerHTML = '<div class="empty">無法載入內容。請透過本機伺服器開啟網站，詳見 README。</div>'; }
+try { manifest = await load('content/manifest.json'); await hydrateCachedDriveContent().catch(() => {}); restoreSession().catch(() => {}); startRouter(render); } catch { app.innerHTML = '<div class="empty">無法載入內容。請透過本機伺服器開啟網站，詳見 README。</div>'; }

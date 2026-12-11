@@ -24,11 +24,11 @@ function saveSession() {
  if (!token || !expiresAt || state.status !== 'signed-in') return;
  writeLS(SESSION_KEY, JSON.stringify({ token, expiresAt, email: state.email, folderGranted: state.folderGranted }));
 }
-function reset(revoke = true) {
- generation++; clearTimeout(expiryTimer); clearTimeout(signInTimer); const old = token; token = null; expiresAt = 0; selected.clear(); clearDriveContent(); removeLS(SESSION_KEY);
+function reset(revoke = true, preserveCache = false) {
+ generation++; clearTimeout(expiryTimer); clearTimeout(signInTimer); const old = token; token = null; expiresAt = 0; selected.clear(); if (!preserveCache) clearDriveContent(); removeLS(SESSION_KEY);
  if (revoke && old && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(old, () => {});
 }
-export function signOut() { reset(); update({ status:'signed-out', email:'', folderGranted:false, message:'' }); }
+export function signOut() { reset(true, false); update({ status:'signed-out', email:'', folderGranted:false, message:'' }); }
 export async function restoreSession() {
  const raw = readLS(SESSION_KEY);
  if (!raw) return false;
@@ -101,16 +101,17 @@ async function handleToken(response) {
   if (Date.now() >= expiresAt) { signOut(); return; }
   expiryTimer = setTimeout(signOut, Math.min(expiresAt - Date.now(), 2147483647));
   writeLS(CONSENT_KEY, '1');
-  const hadFolder = readLS(FOLDER_KEY) === '1';
-  if (hadFolder) {
-   selected = new Set([ROOT_FOLDER_ID]);
-   update({ status:'signed-in', email, folderGranted:true, message:'正在自動讀取 Drive 內容…' });
-   saveSession();
-   const result = await loadDriveContent();
-   if (current !== generation || !getDriveAccess()) return;
-   update({ message: result ? '' : 'Drive 資料夾目前沒有內容，或請按「選擇資料夾」重新授權。' });
+  selected = new Set([ROOT_FOLDER_ID]);
+  update({ status:'signed-in', email, folderGranted:true, message:'正在自動讀取 Drive 內容…' });
+  saveSession();
+  const result = await loadDriveContent();
+  if (current !== generation || !getDriveAccess()) return;
+  if (result) {
+   writeLS(FOLDER_KEY, '1');
+   update({ message:'' });
   } else {
-   update({ status:'signed-in', email, folderGranted:false, message:'' });
+   selected.clear();
+   update({ folderGranted:false, message:'尚未取得資料夾權限，請按一次「選擇『測驗與語音』資料夾」。' });
    saveSession();
   }
  } catch { if (current === generation) { reset(); update({ status:'signed-out', email:'', folderGranted:false, message:'無法驗證 Google 帳號，請再試一次。' }); } }
