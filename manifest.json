@@ -1,0 +1,9 @@
+{
+  "name": "血液學與病理學刷題網",
+  "short_name": "醫技刷題網",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f7f5f2",
+  "theme_color": "#f7f5f2",
+  "lang": "zh-Hant"
+}

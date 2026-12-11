@@ -1,7 +1,15 @@
 import { CLIENT_ID, PICKER_API_KEY, APP_ID, SCOPES, ALLOWED_EMAIL, ROOT_FOLDER_ID, PATHOLOGY_UPLOAD_SOURCE_FOLDER_ID } from './google-config.js';
 import { clearDriveContent, loadDriveContent } from './drive-content.js';
 
-let token = null, expiresAt = 0, expiryTimer, client, requested = false, generation = 0;
+const SESSION_KEY = 'study_google_session_v1';
+const CONSENT_KEY = 'study_google_consented_v1';
+const FOLDER_KEY = 'study_google_folder_granted_v1';
+
+function readLS(key) { try { return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null; } catch { return null; } }
+function writeLS(key, val) { try { if (typeof localStorage !== 'undefined') localStorage.setItem(key, val); } catch {} }
+function removeLS(key) { try { if (typeof localStorage !== 'undefined') localStorage.removeItem(key); } catch {} }
+
+let token = null, expiresAt = 0, expiryTimer, client, requested = readLS(CONSENT_KEY) === '1', generation = 0;
 let state = { status: 'signed-out', email: '', folderGranted: false, message: '' };
 const listeners = new Set();
 let selected = new Set();
@@ -12,11 +20,40 @@ export function getDriveAccess() {
  if (!token || Date.now() >= expiresAt) { if (token) signOut(); return null; }
  return state.status === 'signed-in' && state.email.trim().toLowerCase() === ALLOWED_EMAIL && state.folderGranted && selected.size ? token : null;
 }
+function saveSession() {
+ if (!token || !expiresAt || state.status !== 'signed-in') return;
+ writeLS(SESSION_KEY, JSON.stringify({ token, expiresAt, email: state.email, folderGranted: state.folderGranted }));
+}
 function reset(revoke = true) {
- generation++; clearTimeout(expiryTimer); clearTimeout(signInTimer); const old = token; token = null; expiresAt = 0; selected.clear(); clearDriveContent();
+ generation++; clearTimeout(expiryTimer); clearTimeout(signInTimer); const old = token; token = null; expiresAt = 0; selected.clear(); clearDriveContent(); removeLS(SESSION_KEY);
  if (revoke && old && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(old, () => {});
 }
 export function signOut() { reset(); update({ status:'signed-out', email:'', folderGranted:false, message:'' }); }
+export async function restoreSession() {
+ const raw = readLS(SESSION_KEY);
+ if (!raw) return false;
+ try {
+  const saved = JSON.parse(raw);
+  if (!saved?.token || !saved?.expiresAt || Date.now() + 60000 >= Number(saved.expiresAt)) { removeLS(SESSION_KEY); return false; }
+  const email = String(saved.email || '').trim().toLowerCase();
+  if (email !== ALLOWED_EMAIL) { removeLS(SESSION_KEY); return false; }
+  token = saved.token;
+  expiresAt = Number(saved.expiresAt);
+  const current = generation;
+  expiryTimer = setTimeout(signOut, Math.min(expiresAt - Date.now(), 2147483647));
+  const shouldAutoFolder = Boolean(saved.folderGranted) || readLS(FOLDER_KEY) === '1';
+  if (shouldAutoFolder) {
+   selected = new Set([ROOT_FOLDER_ID]);
+   update({ status:'signed-in', email, folderGranted:true, message:'已自動恢復登入，正在讀取 Drive 內容…' });
+   const result = await loadDriveContent();
+   if (current !== generation || !getDriveAccess()) return true;
+   update({ message: result ? '' : '已自動恢復登入；若需重新授權資料夾請按「選擇資料夾」。' });
+  } else {
+   update({ status:'signed-in', email, folderGranted:false, message:'' });
+  }
+  return true;
+ } catch { removeLS(SESSION_KEY); return false; }
+}
 const SCRIPT_TIMEOUT_MS = 10000, SIGN_IN_TIMEOUT_MS = 120000;
 let gis, picker, signInTimer;
 function script(src) { return new Promise((resolve, reject) => { const el = document.createElement('script'); const timer = setTimeout(reject, SCRIPT_TIMEOUT_MS, new Error('timeout')); el.src = src; el.async = true; el.onload = () => { clearTimeout(timer); resolve(); }; el.onerror = e => { clearTimeout(timer); reject(e); }; document.head.appendChild(el); }); }
@@ -63,7 +100,19 @@ async function handleToken(response) {
   if (email !== ALLOWED_EMAIL || user.email_verified !== true) { reset(); update({ status:'refused', email, folderGranted:false, message:'此 Google 帳號沒有使用權限，請改用 jean950401@gmail.com 登入。' }); return; }
   if (Date.now() >= expiresAt) { signOut(); return; }
   expiryTimer = setTimeout(signOut, Math.min(expiresAt - Date.now(), 2147483647));
-  update({ status:'signed-in', email, folderGranted:false, message:'' });
+  writeLS(CONSENT_KEY, '1');
+  const hadFolder = readLS(FOLDER_KEY) === '1';
+  if (hadFolder) {
+   selected = new Set([ROOT_FOLDER_ID]);
+   update({ status:'signed-in', email, folderGranted:true, message:'正在自動讀取 Drive 內容…' });
+   saveSession();
+   const result = await loadDriveContent();
+   if (current !== generation || !getDriveAccess()) return;
+   update({ message: result ? '' : 'Drive 資料夾目前沒有內容，或請按「選擇資料夾」重新授權。' });
+  } else {
+   update({ status:'signed-in', email, folderGranted:false, message:'' });
+   saveSession();
+  }
  } catch { if (current === generation) { reset(); update({ status:'signed-out', email:'', folderGranted:false, message:'無法驗證 Google 帳號，請再試一次。' }); } }
 }
 export async function openPicker() {
@@ -76,7 +125,7 @@ export async function openPicker() {
   if (data.action !== google.picker.Action.PICKED) return;
   const ids = (data.docs || []).map(doc => doc.id);
   if (!ids.length || ids.some(id => id !== ROOT_FOLDER_ID)) { selected.clear(); clearDriveContent(); update({ folderGranted:false, message:'只能選擇「測驗與語音」資料夾。' }); return; }
-  selected = new Set(ids); clearDriveContent(); update({ folderGranted:true, message:'正在讀取 Drive 內容…' });
+  selected = new Set(ids); writeLS(FOLDER_KEY, '1'); clearDriveContent(); update({ folderGranted:true, message:'正在讀取 Drive 內容…' }); saveSession();
   const result = await loadDriveContent(); if (current !== generation || !getDriveAccess()) return;
   update({ message:result ? '' : 'Drive 資料夾目前沒有內容，或尚未授權讀取。' });
  }).build().setVisible(true);

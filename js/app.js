@@ -1,4 +1,4 @@
-import { getState, subscribe, signIn, signOut, openPicker, preloadGoogle, openFilePicker } from './google-auth.js';
+import { getState, subscribe, signIn, signOut, openPicker, preloadGoogle, openFilePicker, restoreSession } from './google-auth.js';
 import { pickMimeTypes, downloadPickedFiles } from './drive-pick.js';
 import { getChapterContent } from './drive-content.js';
 import { cleanData, cleanLatex } from './latex.js';
@@ -49,9 +49,39 @@ function updateChrome(subjectId) {
  document.querySelector('.top-label').textContent = subject ? subject.topLabel : '';
  document.querySelector('.footer-name').textContent = subject ? subject.footerName : '✳';
 }
+const LAST_VISIT_KEY = 'study_last_visit_v1';
+function getLastVisit() {
+ try {
+  if (typeof localStorage === 'undefined') return null;
+  const raw = localStorage.getItem(LAST_VISIT_KEY);
+  const parsed = raw ? JSON.parse(raw) : null;
+  return parsed?.hash && parsed?.label ? parsed : null;
+ } catch { return null; }
+}
+function saveLastVisit(parsed) {
+ if (!parsed || parsed.kind === 'cover' || parsed.kind === 'not-found') return;
+ try {
+  if (typeof localStorage === 'undefined') return;
+  const hash = window.location.hash || '#/';
+  if (hash === '#/' || hash === '#') return;
+  const subject = parsed.subjectId ? SUBJECTS[parsed.subjectId] : null;
+  const parts = [];
+  if (subject) parts.push(subject.name);
+  if (parsed.kind === 'feature' && features[parsed.type]) parts.push(features[parsed.type].name);
+  if (parsed.id === 'wrong') parts.push('錯題本');
+  else if (parsed.id) {
+   const ch = chaptersFor(parsed.subjectId).find(c => c.id === parsed.id);
+   parts.push(ch ? formatChapterLabel(ch, parsed.subjectId) : `堂次 ${parsed.id}`);
+  }
+  if (!parts.length) return;
+  localStorage.setItem(LAST_VISIT_KEY, JSON.stringify({ hash, label: parts.join(' · '), updatedAt: Date.now() }));
+ } catch {}
+}
 function subjectCover() {
  const locked = ['血液實驗', '血庫學', '微免', '生物晶片', '生物資訊學'];
- app.innerHTML = `<section class="hero"><div class="hero-copy"><span class="eyebrow"><span class="eyebrow-dot"></span> YOUR STUDY COMPANION</span><h1>選擇科目</h1></div><div class="hero-art" aria-hidden="true"><div class="art-circle"><span class="orbit orbit-one"></span><span class="orbit orbit-two"></span><div class="art-core">✳</div><span class="art-spark spark-one">✦</span><span class="art-spark spark-two">✳</span></div><span class="art-caption">A LITTLE PROGRESS<br>EVERY DAY.</span></div></section><div class="subject-grid"><a class="subject-card subject-open" href="#/hematology"><strong>血液學</strong><span class="subject-arrow" aria-hidden="true">↗</span></a><a class="subject-card subject-open" href="#/pathology"><strong>病理學</strong><span class="subject-arrow" aria-hidden="true">↗</span></a>${locked.map(name => `<article class="subject-card subject-locked"><strong>${esc(name)}</strong><span class="chapter-badge">尚未開放</span></article>`).join('')}</div>`;
+ const last = getLastVisit();
+ const resumeHtml = last ? `<a class="resume-card" href="${esc(last.hash)}"><div><small>CONTINUE · 繼續上次進度</small><strong>${esc(last.label)}</strong></div><span class="subject-arrow" aria-hidden="true">→</span></a>` : '';
+ app.innerHTML = `<section class="hero"><div class="hero-copy"><span class="eyebrow"><span class="eyebrow-dot"></span> YOUR STUDY COMPANION</span><h1>選擇科目</h1></div><div class="hero-art" aria-hidden="true"><div class="art-circle"><span class="orbit orbit-one"></span><span class="orbit orbit-two"></span><div class="art-core">✳</div><span class="art-spark spark-one">✦</span><span class="art-spark spark-two">✳</span></div><span class="art-caption">A LITTLE PROGRESS<br>EVERY DAY.</span></div></section>${resumeHtml}<div class="subject-grid"><a class="subject-card subject-open" href="#/hematology"><strong>血液學</strong><span class="subject-arrow" aria-hidden="true">↗</span></a><a class="subject-card subject-open" href="#/pathology"><strong>病理學</strong><span class="subject-arrow" aria-hidden="true">↗</span></a>${locked.map(name => `<article class="subject-card subject-locked"><strong>${esc(name)}</strong><span class="chapter-badge">尚未開放</span></article>`).join('')}</div>`;
 }
 function home(subjectId = 'hematology') {
  const subject = SUBJECTS[subjectId];
@@ -175,6 +205,6 @@ async function renderRoute(parsed) {
   if (token === sequence) app.querySelector('#content').innerHTML = '<div class="empty">內容載入失敗，請確認檔案存在，並透過本機伺服器開啟網站。</div>';
  }
 }
-function render() { const parsed = parseRoute(route()); renderRoute(parsed); if (parsed.kind === 'home' || parsed.kind === 'feature') authPanel(parsed); }
+function render() { const parsed = parseRoute(route()); saveLastVisit(parsed); renderRoute(parsed); if (parsed.kind === 'home' || parsed.kind === 'feature') authPanel(parsed); }
 subscribe(render);
-try { manifest = await load('content/manifest.json'); startRouter(render); } catch { app.innerHTML = '<div class="empty">無法載入內容。請透過本機伺服器開啟網站，詳見 README。</div>'; }
+try { manifest = await load('content/manifest.json'); restoreSession().catch(() => {}); startRouter(render); } catch { app.innerHTML = '<div class="empty">無法載入內容。請透過本機伺服器開啟網站，詳見 README。</div>'; }

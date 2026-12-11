@@ -131,3 +131,34 @@
 @media(max-width:380px){
   .chapter-grid-code{grid-template-columns:1fr}
 }
+
+/* Continue last visit card on home cover */
+.resume-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 0 1.25rem;
+  padding: 1rem 1.25rem;
+  border-radius: 16px;
+  border: 1.5px solid rgba(180, 120, 90, 0.35);
+  background: rgba(255, 252, 248, 0.95);
+  color: inherit;
+  text-decoration: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.resume-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+}
+.resume-card small {
+  display: block;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  opacity: 0.65;
+  margin-bottom: 0.2rem;
+}
+.resume-card strong {
+  font-size: 1.05rem;
+}
